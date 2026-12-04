@@ -142,3 +142,178 @@ th { background: #e3efe9; font-weight: 700; }
   .顶轨 { grid-template-columns: 1fr; }
   .英雄 h1 { font-size: 32px; }
 }
+
+/* —— 题 08 补传超时作废：入口分色、窗态列/作废列分色、废回点验 —— */
+.入口组 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: #f4f9f6;
+  border: 1px dashed var(--线);
+  border-radius: 12px;
+}
+.入口标 {
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--松);
+  background: var(--珀);
+  color: #1a1505;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+.阈值入 {
+  width: 96px;
+  font: inherit;
+  font-weight: 700;
+  padding: 7px 10px;
+  border: 1px solid var(--线);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--墨);
+}
+.阈值单位 { font-size: 12px; color: var(--次); font-weight: 700; margin-left: -4px; }
+.入口注 { flex-basis: 100%; font-size: 12px; color: var(--次); }
+.讯 {
+  color: #1f7a4d;
+  font-weight: 700;
+  background: #e7f4ec;
+  border: 1px solid #bfe0cd;
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin: 8px 0;
+}
+.窗号码 {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--松浅);
+}
+.废回号码, .废回号 {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--珀深);
+}
+/* 作废列（废回号）：琥珀色可点按钮，与红色窗态徽标明确分色 */
+button.废回号 {
+  background: transparent;
+  border: none;
+  padding: 2px 0;
+  border-bottom: 1px dashed var(--珀深);
+  border-radius: 0;
+  cursor: pointer;
+  color: var(--珀深);
+  text-decoration: none;
+}
+button.废回号:hover { color: #7c5a08; border-bottom-style: solid; }
+.窗号钮 {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--璃);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.无废回 { color: #9bb0a6; font-size: 13px; }
+.行废 { background: #fdf3f1; }
+.行残 { background: #fff8ec; }
+.空表 { text-align: center; color: var(--次); padding: 18px; }
+
+/* 窗态列三色徽标 */
+.态徽 {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.态徽.开 { background: #e3f2e8; color: #1f7a4d; border-color: #9fd3b4; }
+.态徽.收 { background: #e8eef2; color: #44586b; border-color: #c2d0da; }
+.态徽.废 { background: #fbe4e0; color: #b3261e; border-color: #e6a39c; }
+
+/* 续冲入口：青绿描边小钮，与珀色「开新窗」主钮分色 */
+button.续冲钮 {
+  background: #fff;
+  color: #0f6b5e;
+  border: 1px solid var(--璃);
+  padding: 4px 10px;
+  font-size: 12px;
+  border-radius: 8px;
+  font-weight: 800;
+}
+button.续冲钮:hover:not(:disabled) { background: #e6f4f1; }
+button.核钮 {
+  background: #fff;
+  color: var(--松);
+  border: 1px solid var(--线);
+  padding: 4px 10px;
+  font-size: 12px;
+  border-radius: 8px;
+  font-weight: 700;
+  margin-left: 6px;
+}
+button.核钮:hover { background: #eef5f1; }
+.操作格 { white-space: nowrap; }
+
+.图例 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--次);
+  margin: 4px 0 14px;
+}
+.图例隔 { width: 1px; height: 16px; background: var(--线); margin: 0 4px; }
+.废回号图例 {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-weight: 800;
+  color: var(--珀深);
+}
+
+/* 废回点验卡 */
+.核验卡 {
+  border: 1px solid var(--线);
+  border-left: 5px solid var(--璃);
+  border-radius: 12px;
+  background: #f4faf8;
+  padding: 12px 14px;
+  margin: 10px 0 16px;
+}
+.核验卡.未 { border-left-color: #b3261e; background: #fdf3f1; }
+.核验头 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 15px;
+}
+.核验网格 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px 16px;
+}
+.核验网格 > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: #fff;
+  border: 1px solid var(--线);
+  border-radius: 10px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+.核验网格 span { font-size: 12px; color: var(--次); }
+.核验网格 b { font-size: 14px; word-break: break-all; }
+.核验问题 { margin-top: 8px; color: #b3261e; font-weight: 700; font-size: 13px; }
+.核对通过 { color: #1f7a4d; }
+.核对未过 { color: #b3261e; }

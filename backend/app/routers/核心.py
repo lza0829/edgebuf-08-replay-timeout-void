@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.db import 连接
-from app.modules import 边缓栈
+from app.modules import 边缓栈, 补传超时作废
 
 api = APIRouter()
 
@@ -25,6 +25,16 @@ class 溢策体(BaseModel):
 class 窗体(BaseModel):
     环号: str = "环-节甲"
     窗号: str = ""
+    超时毫秒: int | None = Field(default=None, ge=1, le=86_400_000)
+
+
+class 续冲体(BaseModel):
+    窗号: str = ""
+    环号: str = "环-节甲"
+
+
+class 料袋体(BaseModel):
+    袋名: str
 
 
 def _run(fn, *a, **k):
@@ -69,12 +79,40 @@ def 压满溢弃(body: 窗体):
 
 @api.post("/api/开补传窗")
 def 开补传窗(body: 窗体):
-    return _run(边缓栈.开补传窗, body.环号)
+    return _run(边缓栈.开补传窗, body.环号, body.超时毫秒)
+
+
+@api.post("/api/续冲旧窗")
+def 续冲旧窗(body: 续冲体):
+    # 续冲入口与新开窗入口拆开：必须显式带旧窗号，闸内失败闭合。
+    return _run(补传超时作废.续冲窗, body.窗号, body.环号)
 
 
 @api.post("/api/冲补一截")
 def 冲补一截(body: 窗体):
     return _run(边缓栈.冲补一截, body.窗号, body.环号)
+
+
+@api.post("/api/超时扫描一轮")
+def 超时扫描一轮():
+    return _run(补传超时作废.扫一轮)
+
+
+@api.get("/api/核废回")
+def 核废回(窗号: str = ""):
+    if not 窗号:
+        return _run(补传超时作废.全窗核对)
+    return _run(补传超时作废.核废回, 窗号)
+
+
+@api.post("/api/拉起废回")
+def 拉起废回():
+    return _run(补传超时作废.拉起恢复)
+
+
+@api.post("/api/导入料袋")
+def 导入料袋(body: 料袋体):
+    return _run(补传超时作废.导入料袋, body.袋名)
 
 
 @api.post("/api/半截清缓")

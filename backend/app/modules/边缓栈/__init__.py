@@ -2,10 +2,17 @@
 from __future__ import annotations
 
 import hashlib
+import time
 import uuid
 from datetime import datetime, timezone
 
 默认容量 = 8
+
+# 补传窗默认超时（毫秒）。题 08 的短超时场景由料袋头/接口显式给 80ms。
+默认补传超时毫秒 = 30_000
+
+# 作废回执号固定前缀（「废回」）。
+废回前缀 = "废回"
 
 
 class 边缓异常(Exception):
@@ -14,6 +21,20 @@ class 边缓异常(Exception):
 
 def 现在() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def 现在毫秒() -> int:
+    """服务端扫描时钟：epoch 毫秒。禁止用页面倒计时像素/帧号顶替。"""
+    return int(time.time() * 1000)
+
+
+def ISO毫秒(戳ms: int | None = None) -> str:
+    ms = 现在毫秒() if 戳ms is None else int(戳ms)
+    秒, 微 = divmod(ms, 1000)
+    return (
+        datetime.fromtimestamp(秒, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+        + f".{微:03d}Z"
+    )
 
 
 def 新号(前缀: str) -> str:
@@ -75,7 +96,26 @@ CREATE TABLE IF NOT EXISTS 补传轨 (
   起序 INTEGER NOT NULL,
   止序 INTEGER NOT NULL,
   态 TEXT NOT NULL DEFAULT '开',
-  开时 TEXT NOT NULL
+  开时 TEXT NOT NULL,
+  超时毫秒 INTEGER,
+  开戳ms INTEGER,
+  到期戳ms INTEGER,
+  作废时 TEXT,
+  作废戳ms INTEGER,
+  作废回执号 TEXT
+);
+CREATE TABLE IF NOT EXISTS 作废回执 (
+  回执号 TEXT PRIMARY KEY,
+  窗号 TEXT NOT NULL UNIQUE,
+  环号 TEXT NOT NULL DEFAULT '',
+  作废时 TEXT NOT NULL DEFAULT '',
+  作废戳ms INTEGER NOT NULL DEFAULT 0,
+  超时毫秒 INTEGER NOT NULL DEFAULT 0,
+  当家 TEXT NOT NULL DEFAULT '',
+  袋键 TEXT NOT NULL DEFAULT '',
+  有效 INTEGER NOT NULL DEFAULT 1,
+  残因 TEXT NOT NULL DEFAULT '',
+  记时 TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS 云落册 (
   落号 TEXT PRIMARY KEY,
@@ -96,7 +136,7 @@ CREATE TABLE IF NOT EXISTS 空桩 (
 
 def 清场归零(c) -> dict:
     初始化(c)
-    for t in ("云落册", "补传轨", "溢弃账", "溢弃策", "水位钉", "入帧簿", "缓环仓", "边节点"):
+    for t in ("云落册", "作废回执", "补传轨", "溢弃账", "溢弃策", "水位钉", "入帧簿", "缓环仓", "边节点"):
         c.execute(f"DELETE FROM {t}")
     ts = 现在()
     c.execute(
@@ -137,6 +177,8 @@ def 情览(c) -> dict:
         "在环帧": c.execute("SELECT COUNT(*) FROM 入帧簿 WHERE 态='在环'").fetchone()[0],
         "溢弃行": c.execute("SELECT COUNT(*) FROM 溢弃账").fetchone()[0],
         "补传窗": c.execute("SELECT COUNT(*) FROM 补传轨 WHERE 态='开'").fetchone()[0],
+        "作废窗": c.execute("SELECT COUNT(*) FROM 补传轨 WHERE 态='废'").fetchone()[0],
+        "废回行": c.execute("SELECT COUNT(*) FROM 作废回执").fetchone()[0],
         "云落行": c.execute("SELECT COUNT(*) FROM 云落册").fetchone()[0],
     }
 
@@ -250,7 +292,7 @@ def 压满溢弃(c, 环号: str = "环-节甲") -> dict:
     return 灌一撮帧(c, 还需, 环号)
 
 
-def 开补传窗(c, 环号: str = "环-节甲") -> dict:
+def 开补传窗(c, 环号: str = "环-节甲", 超时毫秒: int | None = 默认补传超时毫秒) -> dict:
     水 = c.execute("SELECT * FROM 水位钉 WHERE 环号=?", (环号,)).fetchone()
     环 = _环(c, 环号)
     if not 水:
@@ -264,13 +306,30 @@ def 开补传窗(c, 环号: str = "环-节甲") -> dict:
     ).fetchone()
     if 开:
         raise 边缓异常("已有开窗")
+    if 超时毫秒 is None:
+        超时毫秒 = 默认补传超时毫秒
+    超时毫秒 = int(超时毫秒)
+    if 超时毫秒 < 1 or 超时毫秒 > 86_400_000:
+        raise 边缓异常("超时毫秒须在 1..86400000 之间")
     窗号 = 新号("窗")
+    开戳 = 现在毫秒()
+    到期戳 = 开戳 + 超时毫秒
+    ts = 现在()
     c.execute(
-        "INSERT INTO 补传轨(窗号,环号,起序,止序,态,开时) VALUES(?,?,?,?,?,?)",
-        (窗号, 环号, 起, 止, "开", 现在()),
+        "INSERT INTO 补传轨(窗号,环号,起序,止序,态,开时,超时毫秒,开戳ms,到期戳ms) "
+        "VALUES(?,?,?,?,?,?,?,?,?)",
+        (窗号, 环号, 起, 止, "开", ts, 超时毫秒, 开戳, 到期戳),
     )
     c.commit()
-    return {"窗号": 窗号, "起序": 起, "止序": 止, "情览": 情览(c)}
+    return {
+        "窗号": 窗号,
+        "起序": 起,
+        "止序": 止,
+        "超时毫秒": 超时毫秒,
+        "开戳ms": 开戳,
+        "到期戳ms": 到期戳,
+        "情览": 情览(c),
+    }
 
 
 def 冲补一截(c, 窗号: str = "", 环号: str = "环-节甲") -> dict:
@@ -283,8 +342,11 @@ def 冲补一截(c, 窗号: str = "", 环号: str = "环-节甲") -> dict:
         ).fetchone()
     if not 窗:
         raise 边缓异常("无开窗")
-    if 窗["态"] != "开":
-        raise 边缓异常("窗已收")
+    # 题 08 续冲闸先行：废窗/到点窗在此拿到携废回号的红色拒绝；
+    # 已收口窗由闸内抛「窗已收」；只有未到点的开窗放行落云。
+    # 惰性导入避免与 补传超时作废 模块形成顶层循环。
+    from app.modules import 补传超时作废 as 废回
+    废回.续冲闸(c, 窗)
     帧们 = c.execute(
         "SELECT * FROM 入帧簿 WHERE 环号=? AND 态='在环' AND 序>=? AND 序<=? ORDER BY 序",
         (窗["环号"], 窗["起序"], 窗["止序"]),
@@ -362,12 +424,16 @@ def 缓核对(c, 环号: str = "环-节甲") -> dict:
         == 0
     )
     ok = 位通 and 水通 and 云通 and not 半截脏
+    from app.modules import 补传超时作废 as 废回
+    窗核对 = 废回.全窗核对(c)
+    窗通 = all(x["核对点"] == "通过" for x in 窗核对)
     return {
-        "核对位": "通过" if ok else "未过",
+        "核对位": "通过" if (ok and 窗通) else "未过",
         "环占用对齐": 位通,
         "水位未越尾": 水通,
         "半截脏": 半截脏,
         "云落行": 云落,
+        "补传窗核对": 窗核对,
         "情览": 情览(c),
     }
 
@@ -381,6 +447,7 @@ def 列表(c, 表: str) -> list[dict]:
         "溢弃策",
         "溢弃账",
         "补传轨",
+        "作废回执",
         "云落册",
         "空桩",
     }
